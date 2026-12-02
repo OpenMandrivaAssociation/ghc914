@@ -1,8 +1,8 @@
 %global debug_package %{nil}
 %global _find_debuginfo_opts --no-ar-files
-Summary:	Glasgow Haskell Compiler 9.14.1 (bootstrapped with in-chain GHC 9.12.4)
+Summary:	Glasgow Haskell Compiler 9.14.2 (bootstrapped with in-chain GHC 9.12.4)
 Name:		ghc914
-Version:	9.14.1
+Version:	9.14.2
 Release:	1
 License:	BSD
 Group:		Development/Other
@@ -10,9 +10,9 @@ Url:		https://www.haskell.org/ghc/
 # Complement package. Does not replace distro ghc, so no Epoch.
 # The host is packaged ghc912 (GHC 9.12.4). Hadrian dependencies,
 # happy, and alex are in the bootstrap kit. This spec compiles the
-# 9.14.1 sources; it does not copy a prebuilt prefix.
+# 9.14.2 sources; it does not copy a prebuilt prefix.
 ExclusiveArch:	x86_64 znver1
-Source0:	ghc-9.14.1-src.tar.xz
+Source0:	ghc-9.14.2-src.tar.xz
 Source1:	ghc914-bootstrap-kit.tar.gz
 Source2:	ghc914-build.sh
 Source3:	%{name}.rpmlintrc
@@ -38,12 +38,13 @@ BuildRequires:	xz
 BuildRequires:	gzip
 
 %description
-GHC 9.14.1 compiled from its Haskell sources by packaged GHC 9.12.4
+GHC 9.14.2 compiled from its Haskell sources by packaged GHC 9.12.4
 (Hadrian, static libraries, host GMP). No upstream bindist and no
-GHCup compiler. The build applies the ghci Binary HalfWord guard so
-a 9.12.4 boot compiler can build stage-0 ghci.
+GHCup compiler. 9.14.2 already contains the ghci Binary HalfWord
+guard, so a 9.12.4 boot compiler can build stage-0 ghci. The kit
+patch is applied only when that guard is still missing.
 
-Installed as ghc914 / ghc-9.14.1 so it can coexist with ghc912 and a
+Installed as ghc914 / ghc-9.14.2 so it can coexist with ghc912 and a
 distro GHC.
 
 %prep
@@ -53,8 +54,8 @@ rm -rf ghc914-root
 mkdir -p ghc914-root
 tar -xJf %{SOURCE0} -C ghc914-root
 tar -xzf %{SOURCE1} -C ghc914-root
-test -d ghc914-root/ghc-9.14.1/hadrian/bootstrap
-test "$(tr -d '[:space:]' < ghc914-root/ghc-9.14.1/VERSION)" = "9.14.1"
+test -d ghc914-root/ghc-9.14.2/hadrian/bootstrap
+test "$(tr -d '[:space:]' < ghc914-root/ghc-9.14.2/VERSION)" = "9.14.2"
 test -f ghc914-root/bootstrap/plan-bootstrap-9_12_2.json
 test -f ghc914-root/bootstrap/ghci-Binary-HalfWord-9.12.3-boot.patch
 test -f ghc914-root/bootstrap/regen-parsers.sh
@@ -73,20 +74,20 @@ set +u
 %install
 set -eu
 dest=%{_builddir}/ghc914-root/dest
-if [ -d "$dest/lib/ghc-9.14.1" ]; then
-	src=$dest/lib/ghc-9.14.1
-elif [ -d "$dest/lib64/ghc-9.14.1" ]; then
-	src=$dest/lib64/ghc-9.14.1
+if [ -d "$dest/lib/ghc-9.14.2" ]; then
+	src=$dest/lib/ghc-9.14.2
+elif [ -d "$dest/lib64/ghc-9.14.2" ]; then
+	src=$dest/lib64/ghc-9.14.2
 else
-	echo "ghc914: install tree has no lib/ghc-9.14.1" >&2
+	echo "ghc914: install tree has no lib/ghc-9.14.2" >&2
 	exit 1
 fi
 mkdir -p %{buildroot}%{_libdir} %{buildroot}%{_bindir}
-cp -a "$src" %{buildroot}%{_libdir}/ghc-9.14.1
-test -x %{buildroot}%{_libdir}/ghc-9.14.1/bin/ghc-9.14.1
-file %{buildroot}%{_libdir}/ghc-9.14.1/bin/ghc-9.14.1 | grep -q ELF
-test -f %{buildroot}%{_libdir}/ghc-9.14.1/lib/settings
-test -x %{buildroot}%{_libdir}/ghc-9.14.1/bin/host-gcc
+cp -a "$src" %{buildroot}%{_libdir}/ghc-9.14.2
+test -x %{buildroot}%{_libdir}/ghc-9.14.2/bin/ghc-9.14.2
+file %{buildroot}%{_libdir}/ghc-9.14.2/bin/ghc-9.14.2 | grep -q ELF
+test -f %{buildroot}%{_libdir}/ghc-9.14.2/lib/settings
+test -x %{buildroot}%{_libdir}/ghc-9.14.2/bin/host-gcc
 libname=$(basename %{_libdir})
 cat > %{buildroot}%{_bindir}/ghc914 << EOF
 #!/bin/sh
@@ -97,7 +98,7 @@ else
 fi
 here=\$(CDPATH= cd -- "\$(dirname "\$arg0")" && pwd)
 root=\$(dirname "\$here")
-exec "\$root/$libname/ghc-9.14.1/bin/ghc-9.14.1" -B"\$root/$libname/ghc-9.14.1/lib" "\$@"
+exec "\$root/$libname/ghc-9.14.2/bin/ghc-9.14.2" -B"\$root/$libname/ghc-9.14.2/lib" "\$@"
 EOF
 cat > %{buildroot}%{_bindir}/ghc-pkg914 << EOF
 #!/bin/sh
@@ -108,20 +109,20 @@ else
 fi
 here=\$(CDPATH= cd -- "\$(dirname "\$arg0")" && pwd)
 root=\$(dirname "\$here")
-top="\$root/$libname/ghc-9.14.1"
-exec "\$top/bin/ghc-pkg-9.14.1" --global-package-db "\$top/lib/package.conf.d" "\$@"
+top="\$root/$libname/ghc-9.14.2"
+exec "\$top/bin/ghc-pkg-9.14.2" --global-package-db "\$top/lib/package.conf.d" "\$@"
 EOF
 chmod 755 %{buildroot}%{_bindir}/ghc914 %{buildroot}%{_bindir}/ghc-pkg914
-ln -sfn ghc914 %{buildroot}%{_bindir}/ghc-9.14.1
-ln -sfn ghc-pkg914 %{buildroot}%{_bindir}/ghc-pkg-9.14.1
+ln -sfn ghc914 %{buildroot}%{_bindir}/ghc-9.14.2
+ln -sfn ghc-pkg914 %{buildroot}%{_bindir}/ghc-pkg-9.14.2
 set +u
 
 %files
 %{_bindir}/ghc914
 %{_bindir}/ghc-pkg914
-%{_bindir}/ghc-9.14.1
-%{_bindir}/ghc-pkg-9.14.1
-%{_libdir}/ghc-9.14.1/
+%{_bindir}/ghc-9.14.2
+%{_bindir}/ghc-pkg-9.14.2
+%{_libdir}/ghc-9.14.2/
 
 %check
 set -eu
@@ -130,15 +131,15 @@ export PATH=%{buildroot}%{_bindir}:$PATH
 hash -r
 command -v ghc914 | grep -q '%{buildroot}'
 b=$(command -v ghc914)
-g=%{buildroot}%{_libdir}/ghc-9.14.1
-test -x "$g/bin/ghc-9.14.1"
-file "$g/bin/ghc-9.14.1" | grep -q ELF
+g=%{buildroot}%{_libdir}/ghc-9.14.2
+test -x "$g/bin/ghc-9.14.2"
+file "$g/bin/ghc-9.14.2" | grep -q ELF
 test -f "$g/lib/settings"
 test -x "$g/bin/host-gcc"
 "$b" --numeric-version | tee numeric.out
-test "$(cat numeric.out)" = "9.14.1"
+test "$(cat numeric.out)" = "9.14.2"
 "$b" --numeric-version | tee numeric2.out
-test "$(cat numeric2.out)" = "9.14.1"
+test "$(cat numeric2.out)" = "9.14.2"
 cat > Helper.hs << 'EOF'
 module Helper (sumList) where
 

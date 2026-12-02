@@ -1,15 +1,16 @@
 #!/bin/bash
-# Compile GHC 9.14.1 from the unpacked release sources with Hadrian.
+# Compile GHC 9.14.2 from the unpacked release sources with Hadrian.
 # Boot compiler: ghc912 / ghc-pkg912 (packaged in-chain GHC 9.12.4).
 # Happy, alex, and the Hadrian plan are vendored under bootstrap/.
-# This script does not copy a finished 9.14.1 prefix.
+# This script does not copy a finished 9.14.2 prefix.
 # No hp2ps patch and no StgCRun patch.
 # Boot numeric-version must be exactly 9.12.4. 9.8.4 must not be the host:
 # stage-0 ghci needs ghc-internal, which 9.8 does not have.
 # plan-bootstrap-9_12_2.json is the tarball plan (boot libraries at 9.12.2).
 # builtin versions are rewritten from ghc-pkg912; the compiler itself must be 9.12.4.
-# The ghci Binary HalfWord guard is applied before the parsers are regenerated.
-# ghc-9.14.1-src.tar.xz sha256 2a83779c9af86554a3289f2787a38d6aa83d00d136aa9f920361dd693c101e77
+# 9.14.2 already contains the ghci Binary HalfWord guard. The kit
+# patch is applied only when that guard is still the 9.14.1 form.
+# ghc-9.14.2-src.tar.xz sha256 1cefc8d44479043590e2a1d6d7693f71ba6a77fa99df0e0530717a0fe370c7b4
 set -euo pipefail
 
 ROOT=${1:?usage: ghc914-build.sh ROOT}
@@ -20,7 +21,7 @@ case "$ROOT" in
 	;;
 esac
 
-TREE=$ROOT/ghc-9.14.1
+TREE=$ROOT/ghc-9.14.2
 BOOTSTRAP=$ROOT/bootstrap
 PREFIX=$ROOT/dest
 WORK=$ROOT/work
@@ -55,7 +56,7 @@ ver=$("$GHC" --numeric-version | tr -d '[:space:]') || fail "ghc912 did not run"
 [ "$ver" = "9.12.4" ] || fail "ghc912 numeric-version is '$ver' (9.8.4 must not be the host)"
 
 [ -d "$TREE/hadrian/bootstrap" ] || fail "unpacked tree missing hadrian: $TREE"
-[ "$(tr -d '[:space:]' < "$TREE/VERSION")" = "9.14.1" ] || fail "VERSION is not 9.14.1"
+[ "$(tr -d '[:space:]' < "$TREE/VERSION")" = "9.14.2" ] || fail "VERSION is not 9.14.2"
 [ -f "$BOOTSTRAP/plan-bootstrap-9_12_2.json" ] || fail "Hadrian plan missing"
 [ -f "$BOOTSTRAP/ghci-Binary-HalfWord-9.12.3-boot.patch" ] || fail "HalfWord patch missing"
 [ -f "$BOOTSTRAP/regen-parsers.sh" ] || fail "regen-parsers.sh missing"
@@ -70,7 +71,7 @@ command -v perl >/dev/null || fail "perl missing"
 command -v patch >/dev/null || fail "patch missing"
 [ -x /usr/bin/gcc ] || fail "/usr/bin/gcc missing"
 command -v ld.lld >/dev/null || fail "ld.lld missing"
-[ ! -e "$PREFIX/bin/ghc" ] && [ ! -e "$PREFIX/bin/ghc-9.14.1" ] || fail "dest already has a compiler; refusing to reuse it"
+[ ! -e "$PREFIX/bin/ghc" ] && [ ! -e "$PREFIX/bin/ghc-9.14.2" ] || fail "dest already has a compiler; refusing to reuse it"
 
 mkdir -p "$WORK/logs" "$WORK/bin" "$WORK/bootbin" "$WORK/src" "$WORK/shipped" "$TOOLS"
 export TMPDIR=$WORK/tmp
@@ -196,11 +197,16 @@ phase "tools alex 3.2.7.4 happy 1.20.1.1"
 
 cd "$TREE"
 phase "ghci HalfWord patch"
-if ! patch -p1 -i "$BOOTSTRAP/ghci-Binary-HalfWord-9.12.3-boot.patch" > "$WORK/logs/patch.log" 2>&1; then
-	fail "patch: $(tail -15 "$WORK/logs/patch.log" | tr '\n' ' ' | cut -c1-500)"
+guard='MIN_VERSION_GLASGOW_HASKELL(9,12,2,20250919)'
+if grep -q "$guard" libraries/ghci/GHCi/Message.hs; then
+	phase "HalfWord guard already upstream"
+else
+	if ! patch -p1 -i "$BOOTSTRAP/ghci-Binary-HalfWord-9.12.3-boot.patch" > "$WORK/logs/patch.log" 2>&1; then
+		fail "patch: $(tail -15 "$WORK/logs/patch.log" | tr '\n' ' ' | cut -c1-500)"
+	fi
+	grep -q "$guard" libraries/ghci/GHCi/Message.hs \
+		|| fail "HalfWord guard was not rewritten"
 fi
-grep -q 'MIN_VERSION_GLASGOW_HASKELL(9,12,2,20250919)' libraries/ghci/GHCi/Message.hs \
-	|| fail "HalfWord guard was not rewritten"
 
 phase "regen parsers"
 if ! SHIPPED="$WORK/shipped" sh "$BOOTSTRAP/regen-parsers.sh" > "$WORK/logs/regen.log" 2>&1; then
@@ -281,10 +287,10 @@ then
 	fail "install: $(tail -30 "$WORK/logs/install.log" | tr '\n' ' ' | cut -c1-800)"
 fi
 
-if [ -f "$PREFIX/lib/ghc-9.14.1/lib/settings" ]; then
-	ghclib=$PREFIX/lib/ghc-9.14.1
-elif [ -f "$PREFIX/lib64/ghc-9.14.1/lib/settings" ]; then
-	ghclib=$PREFIX/lib64/ghc-9.14.1
+if [ -f "$PREFIX/lib/ghc-9.14.2/lib/settings" ]; then
+	ghclib=$PREFIX/lib/ghc-9.14.2
+elif [ -f "$PREFIX/lib64/ghc-9.14.2/lib/settings" ]; then
+	ghclib=$PREFIX/lib64/ghc-9.14.2
 else
 	fail "install tree has no settings"
 fi
@@ -309,18 +315,18 @@ file.write_text(new)
 PY
 phase "settings use \$topdir/../bin/host-gcc"
 
-ELF=$ghclib/bin/ghc-9.14.1
+ELF=$ghclib/bin/ghc-9.14.2
 TOP=$ghclib/lib
 [ -x "$ELF" ] || fail "installed ELF missing"
 file "$ELF" | grep -q ELF || fail "installed driver is not an ELF"
 iver=$("$ELF" -B"$TOP" --numeric-version | tr -d '[:space:]') || fail "installed ghc did not run"
-[ "$iver" = "9.14.1" ] || fail "installed numeric-version '$iver'"
+[ "$iver" = "9.14.2" ] || fail "installed numeric-version '$iver'"
 iver2=$("$ELF" -B"$TOP" --numeric-version | tr -d '[:space:]')
-[ "$iver2" = "9.14.1" ] || fail "second numeric-version '$iver2'"
-"$ghclib/bin/ghc-pkg-9.14.1" --global-package-db "$TOP/package.conf.d" field ghc-internal library-dirs \
+[ "$iver2" = "9.14.2" ] || fail "second numeric-version '$iver2'"
+"$ghclib/bin/ghc-pkg-9.14.2" --global-package-db "$TOP/package.conf.d" field ghc-internal library-dirs \
 	> "$WORK/logs/gmp-libdir.log"
 grep -q "$GMP_LIB" "$WORK/logs/gmp-libdir.log" || fail "ghc-internal library-dirs missing $GMP_LIB"
-raw=$("$ghclib/bin/ghc-pkg-9.14.1" --global-package-db "$TOP/package.conf.d" field base import-dirs --simple-output --no-expand-pkgroot | tr -d '[:space:]')
+raw=$("$ghclib/bin/ghc-pkg-9.14.2" --global-package-db "$TOP/package.conf.d" field base import-dirs --simple-output --no-expand-pkgroot | tr -d '[:space:]')
 case "$raw" in
 '${pkgroot}'/*) ;;
 *) fail "base import-dirs are not pkgroot-relative: $raw" ;;
@@ -367,16 +373,16 @@ reldir=$WORK/relocated
 rm -rf "$reldir"
 mkdir -p "$reldir" "$WORK/sum10-reloc"
 cp -f "$WORK/sum10-1/Helper.hs" "$WORK/sum10-1/Main.hs" "$WORK/sum10-reloc/"
-mv "$ghclib" "$reldir/ghc-9.14.1"
+mv "$ghclib" "$reldir/ghc-9.14.2"
 set +e
 (
 	cd "$WORK/sum10-reloc"
-	"$reldir/ghc-9.14.1/bin/ghc-9.14.1" -B"$reldir/ghc-9.14.1/lib" -v0 --make Main.hs -o sum10
+	"$reldir/ghc-9.14.2/bin/ghc-9.14.2" -B"$reldir/ghc-9.14.2/lib" -v0 --make Main.hs -o sum10
 	./sum10 > out
 ) > "$WORK/logs/sum10-reloc.log" 2>&1
 rc=$?
 set -e
-mv "$reldir/ghc-9.14.1" "$ghclib"
+mv "$reldir/ghc-9.14.2" "$ghclib"
 [ "$rc" = 0 ] || fail "relocate compile: $(tail -20 "$WORK/logs/sum10-reloc.log" | tr '\n' ' ' | cut -c1-500)"
 got=$(tr -d '[:space:]' < "$WORK/sum10-reloc/out")
 [ "$got" = "10" ] || fail "relocate output '$got'"
