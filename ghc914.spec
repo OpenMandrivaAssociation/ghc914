@@ -3,7 +3,7 @@
 Summary:	Glasgow Haskell Compiler 9.14.2 (bootstrapped with in-chain GHC 9.12.4)
 Name:		ghc914
 Version:	9.14.2
-Release:	1
+Release:	2
 License:	BSD
 Group:		Development/Other
 Url:		https://www.haskell.org/ghc/
@@ -136,6 +136,21 @@ test -x "$g/bin/ghc-9.14.2"
 file "$g/bin/ghc-9.14.2" | grep -q ELF
 test -f "$g/lib/settings"
 test -x "$g/bin/host-gcc"
+grep -q /builddir "$g/lib/settings" && exit 1
+python - "$g/lib/settings" << 'PY'
+import ast, sys
+want = (
+    "C compiler command",
+    "Haskell CPP command",
+    "CPP command",
+    "JavaScript CPP command",
+    "C-- CPP command",
+)
+got = dict(ast.literal_eval(open(sys.argv[1], encoding="utf-8").read()))
+for key in want:
+    if got.get(key) != "$topdir/../bin/host-gcc":
+        sys.exit("%s is %r" % (key, got.get(key)))
+PY
 "$b" --numeric-version | tee numeric.out
 test "$(cat numeric.out)" = "9.14.2"
 "$b" --numeric-version | tee numeric2.out
@@ -165,4 +180,14 @@ cp Helper.hs Main.hs sum-b/
 test "$(cat sum-a.out)" = "10"
 ( cd sum-b && "$b" -v0 --make Main.hs -o sum10 && ./sum10 ) > sum-b.out
 test "$(cat sum-b.out)" = "10"
+cat > T.cmm << 'EOF'
+#include "Cmm.h"
+
+stg_examplezh ()
+{
+	return (1);
+}
+EOF
+"$b" -c T.cmm -o T.o
+test -s T.o
 set +u

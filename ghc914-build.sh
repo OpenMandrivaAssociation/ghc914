@@ -91,6 +91,9 @@ check_sha() {
 check_sha "$BOOTSTRAP/happy-1.20.1.1.tar.gz" "$HAPPY_SHA"
 check_sha "$BOOTSTRAP/alex-3.2.7.4.tar.gz" "$ALEX_SHA"
 
+# Haskell CPP is invoked with -traditional. Clang's traditional mode
+# cannot read current glibc headers, and the RTS is built with this
+# wrapper, so the host C compiler stays gcc.
 cat > "$WORK/bin/gcc" << 'EOF'
 #!/bin/bash
 link=1
@@ -296,6 +299,10 @@ else
 fi
 cp -f "$WORK/bin/gcc" "$ghclib/bin/host-gcc"
 chmod 755 "$ghclib/bin/host-gcc"
+# Hadrian records the build-tree gcc for the C compiler and for
+# CPP, Haskell CPP, JavaScript CPP, and C-- CPP. Point all five at
+# the installed wrapper. A /builddir path does not exist when a
+# later package compiles C--.
 python - "$ghclib/lib/settings" '$topdir/../bin/host-gcc' << 'PY'
 import pathlib, re, sys
 path, rel = sys.argv[1], sys.argv[2]
@@ -304,12 +311,15 @@ text = file.read_text()
 def repl(m):
     return '("%s", "%s")' % (m.group(1), rel)
 new, n = re.subn(
-    r'\("(C compiler command|Haskell CPP command)", "[^"]*"\)',
+    r'\("(C compiler command|Haskell CPP command|CPP command|JavaScript CPP command|C-- CPP command)", "[^"]*"\)',
     repl,
     text,
 )
-if n != 2:
+if n != 5:
     sys.stderr.write("rewrote %s settings entries\n" % n)
+    sys.exit(1)
+if "/builddir" in new:
+    sys.stderr.write("settings still contain /builddir\n")
     sys.exit(1)
 file.write_text(new)
 PY
